@@ -1,0 +1,57 @@
+# Local copy only. Nothing here is reachable from outside this computer.
+name: compuworld
+
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD:-local-only}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  wordpress:
+    image: wordpress:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:80"
+    environment: &wp-env
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:-local-only}
+    volumes: &wp-files
+      - site:/var/www/html
+      - ./frontend:/var/www/html/wp-content/themes/compuworld
+      - ./backend:/var/www/html/wp-content/plugins/compuworld-importer
+
+  # Runs setup commands, then exits.
+  cli:
+    image: wordpress:cli
+    profiles: ["tools"]
+    user: "33:33"
+    depends_on:
+      - wordpress
+    environment:
+      <<: *wp-env
+      HOME: /tmp
+    volumes:
+      - site:/var/www/html
+      - ./frontend:/var/www/html/wp-content/themes/compuworld
+      - ./backend:/var/www/html/wp-content/plugins/compuworld-importer
+      - ./setup:/setup:ro
+
+volumes:
+  db:
+  site:
